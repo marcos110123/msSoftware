@@ -30,7 +30,7 @@ const db = getFirestore(app);
 const LOJA = {
   nome: "Gatini Flor & Sabor",
   whatsapp: "5517996067416", // (17) 99606-7416
-  taxaEntrega: 2.00,         // CONFIRMAR com o cliente
+  taxaEntrega: 2.00,         // padrão; o valor real vem do painel (config/loja.taxaEntrega)
   entregaAte: 17             // hora limite da entrega (horário de Brasília); depois disso, só retirada. null = sem limite
 };
 
@@ -680,7 +680,13 @@ let chavePix = "";
 let urlWhatsPix = "";
 onSnapshot(doc(db, "config", "loja"), (snap) => {
   chavePix = snap.exists() ? String(snap.data().chavePix || "").trim() : "";
-}, (err) => console.warn("Chave PIX indisponível:", err));
+  // Taxa de entrega definida no painel; sem valor gravado, fica o padrão de LOJA
+  const taxa = snap.exists() ? Number(snap.data().taxaEntrega) : NaN;
+  if (Number.isFinite(taxa) && taxa >= 0) {
+    LOJA.taxaEntrega = taxa;
+    atualizarCarrinho();
+  }
+}, (err) => console.warn("Config da loja indisponível:", err));
 
 async function copiarChavePix() {
   try {
