@@ -25,6 +25,9 @@ const firebaseConfig = {
   messagingSenderId: "1095184776226",
   appId: "1:1095184776226:web:c5d9f67a479a5646859e7b",
 };
+// PIX da loja (mostrado no checkout e no acompanhamento quando o pagamento é PIX) — mesma chave de config/pix
+const PIX_LOJA = { chave: "64485905000181", mostrar: "64.485.905/0001-81", nome: "Esfirras em Casa" };
+
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
@@ -337,6 +340,7 @@ window.selecionarTipoPedido = function (tipo) {
     const selectPagamento = document.getElementById("formaPagamento");
     if (selectPagamento) {
       selectPagamento.value = "";
+      atualizarBlocoPix();
     }
   }
 
@@ -362,6 +366,37 @@ window.selecionarTipoPedido = function (tipo) {
 window.fecharModalEntrega = function () {
   document.getElementById("modalDadosEntrega").classList.add("hidden");
 };
+
+// ----------------------
+// PIX: quadro com a chave para copiar
+// ----------------------
+function atualizarBlocoPix() {
+  const sel = document.getElementById("formaPagamento");
+  document.getElementById("blocoPix")?.classList.toggle("hidden", sel?.value !== "PIX");
+}
+document.getElementById("pixChaveTxt").textContent = PIX_LOJA.mostrar;
+document.getElementById("pixNome").textContent = PIX_LOJA.nome;
+document.getElementById("formaPagamento")?.addEventListener("change", atualizarBlocoPix);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-copiar-pix]");
+  if (b) copiarPix(b);
+});
+
+async function copiarPix(botao) {
+  try {
+    await navigator.clipboard.writeText(PIX_LOJA.chave);
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = PIX_LOJA.chave;
+    t.setAttribute("readonly", "");
+    t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    try { document.execCommand("copy"); } catch {}
+    t.remove();
+  }
+  botao.textContent = "✅ Chave copiada!";
+  setTimeout(() => { botao.textContent = "📋 Copiar chave PIX"; }, 2500);
+}
 
 // ----------------------
 // Confirmação do Pedido
@@ -506,7 +541,7 @@ document
       fecharCarrinho();
 
       // Limpar todos os campos do modal
-      document.getElementById("formaPagamento").value = "";
+      document.getElementById("formaPagamento").value = ""; atualizarBlocoPix();
       document.getElementById("precisaTroco").checked = false;
       document.getElementById("valorTroco").value = "";
 
@@ -958,6 +993,13 @@ function renderAcomp() {
           <p class="ac-t">${cls === "agora" ? `<b>${e.nome}</b><small>${e.desc}</small>` : e.nome}</p><span class="ac-h">${h}</span></div>`;
       }).join("")}</div>`}
       <div class="ac-resumo ac-resumo2"><div class="ac-r-it">${acEsc(d.resumo || "")}<small>${acEsc(d.pagamento || "")}${troco}</small></div>${valoresAcomp(d)}</div>
+      ${/pix/i.test(d.pagamento || "") && !canc && !fim ? `
+      <div class="pix-box">
+        <p class="pix-t">💠 Pague com PIX${d.total ? ` · <b>${acBrl(d.total)}</b>` : ""}</p>
+        <p class="pix-k"><small>Chave PIX (CNPJ)</small><b>${PIX_LOJA.mostrar}</b><small>${acEsc(PIX_LOJA.nome)}</small></p>
+        <button type="button" class="pix-btn" data-copiar-pix>📋 Copiar chave PIX</button>
+        <a class="pix-btn zap" href="https://wa.me/5517992362238?text=${encodeURIComponent(`Olá! Segue o comprovante do PIX do meu pedido (${acBrl(d.total || 0)}).`)}" target="_blank" rel="noopener">📲 Enviar comprovante no WhatsApp</a>
+      </div>` : ""}
       <div class="ac-acoes">
         ${zapOpcional ? `<a class="ac-btn opc" href="${acomp.whats}" target="_blank" rel="noopener" data-enviar-whats><span class="ic">📲</span><span><b>Enviar pedido pelo WhatsApp</b><small>Opcional · seu pedido já chegou na loja</small></span></a>`
           : `<a class="ac-btn sec" href="https://wa.me/5517992362238?text=${msg}" target="_blank" rel="noopener">💬 Falar com a loja</a>`}
@@ -1101,6 +1143,7 @@ function mensagemPedidoWhats(p) {
   l.push(LINHA);
   if (ent) l.push(`Subtotal: ${r(p.produtos)}`, `Entrega: ${r(p.taxa)}`);
   l.push(`*Total: ${r(p.total)}*`, "", `💳 *Pagamento:* ${p.pagamento || "-"}`);
+  if (/pix/i.test(p.pagamento || "")) l.push("      _Envio o comprovante do PIX em seguida._");
   if (p.troco) l.push(`      _Troco para ${r(p.troco)} (levar ${r(p.troco - p.total)})_`);
   l.push("", `👤 *${p.nome}*`, `📞 ${p.tel}`);
   if (ent && p.endereco) l.push(`📍 ${p.endereco}`);
