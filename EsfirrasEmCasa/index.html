@@ -534,7 +534,7 @@ if ('serviceWorker' in navigator) {
 </script>
 
 <script>
-  const versaoSistema = "1.0.3"; // Atualize aqui também!
+  const versaoSistema = "1.0.4"; // Atualize aqui também!
   document.addEventListener("DOMContentLoaded", () => { const a = document.getElementById("anoAtual"); if (a) a.textContent = new Date().getFullYear(); });
 
   const script = document.createElement("script");
@@ -682,8 +682,8 @@ if ('serviceWorker' in navigator) {
           Total com entrega: R$ <span id="totalComEntregaPreview">0,00</span>
         </p>
 
-        <!-- Troco -->
-        <div class="space-y-2">
+        <!-- Troco (aparece só quando o pagamento é em dinheiro) -->
+        <div id="blocoTroco" class="space-y-2 hidden">
           <label class="inline-flex items-center text-sm text-gray-700">
             <input type="checkbox" id="precisaTroco" class="mr-2 accent-red-600">
             Precisa de troco?

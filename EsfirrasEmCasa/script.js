@@ -76,6 +76,8 @@ let pararAcomp = null;
 // taxa de entrega: vem do painel (config/entrega); 2,00 até carregar
 let taxaEntregaFixa = 2.0;
 const brlV = (v) => "R$ " + Number(v || 0).toFixed(2).replace(".", ",");
+// texto do cadastro/cliente dentro de HTML (nome com aspas, <, & etc.)
+const escHtml = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ----------------------
 // Carregar produtos
@@ -118,29 +120,19 @@ function carregarProdutosDoFirestore() {
 
       card.className = "menu-item flex gap-3 items-stretch bg-[#2a0606]/85 border border-red-900/70 rounded-2xl p-3 shadow-lg";
 
+      // nome/descrição vão escapados e o botão leva os dados em data-* (nome com ' ou " não quebra mais o clique)
       card.innerHTML = `
-  <img src="${fotoDoProduto(produto.imagem)}"
-       alt="${produto.nome}"
+  <img src="${escHtml(fotoDoProduto(produto.imagem))}"
+       alt="${escHtml(produto.nome)}"
        class="w-24 h-24 flex-none object-cover rounded-xl"
        loading="lazy" decoding="async">
   <div class="flex-1 min-w-0 flex flex-col">
-    <h3 class="text-base font-bold text-white leading-tight">${produto.nome}</h3>
-    <p class="text-xs text-red-100/70 mt-0.5 line-clamp-2">${produto.descricao || ""}</p>
+    <h3 class="text-base font-bold text-white leading-tight">${escHtml(produto.nome)}</h3>
+    <p class="text-xs text-red-100/70 mt-0.5 line-clamp-2">${escHtml(produto.descricao || "")}</p>
     <div class="mt-auto pt-2 flex items-center justify-between gap-2">
       <span class="text-amber-300 font-extrabold">${brlV(produto.preco)}</span>
-      <button onclick="${
-      produto.categoria && produto.categoria.startsWith("esfihas")
-        ? `abrirModalObservacao(
-            '${produto.nome}',
-            ${produto.preco},
-            '${produto.categoria}'
-          )`
-        : `adicionarAoCarrinho(
-            '${produto.nome}',
-            ${produto.preco},
-            ''
-          )`
-    }"
+      <button type="button" data-adicionar
+        data-nome="${escHtml(produto.nome)}" data-preco="${escHtml(Number(produto.preco) || 0)}" data-categoria="${escHtml(produto.categoria || "")}"
         class="bg-red-600 hover:bg-red-700 active:scale-95 text-white text-sm font-semibold px-3 py-1.5 rounded-full">+ Adicionar</button>
     </div>
   </div>
@@ -163,6 +155,17 @@ function carregarProdutosDoFirestore() {
   });
 }
 carregarProdutosDoFirestore();
+
+// Botão "+ Adicionar" dos cards (inclusive os copiados para "Mais vendidas")
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-adicionar]");
+  if (!b) return;
+  const nome = b.dataset.nome || "";
+  const preco = Number(b.dataset.preco) || 0;
+  const categoria = b.dataset.categoria || "";
+  if (categoria.startsWith("esfihas")) abrirModalObservacao(nome, preco, categoria);
+  else adicionarAoCarrinho(nome, preco, "");
+});
 
 // ----------------------
 // Seções
@@ -250,9 +253,9 @@ function atualizarCarrinho() {
       div.className = "flex justify-between items-center py-2 border-b";
       div.innerHTML = `
   <div class="flex-1">
-    <span>${item.nome} x${item.quantidade}</span> - 
+    <span>${escHtml(item.nome)} x${item.quantidade}</span> -
     <span>${brlV(item.subtotal)}</span>
-    ${item.observacao ? `<br><small class="text-gray-400">Obs: ${item.observacao}</small>` : ""}
+    ${item.observacao ? `<br><small class="text-gray-400">Obs: ${escHtml(item.observacao)}</small>` : ""}
   </div>
   <button class="bg-red-600 text-white px-2 py-1 rounded hover:bg-red-700" 
     onclick="removerDoCarrinho(${index})">Remover</button>
@@ -337,6 +340,9 @@ window.selecionarTipoPedido = function (tipo) {
     localStorage.removeItem("cliente_regiao");
     localStorage.removeItem("forma_pagamento");
 
+    // retirada não tem troco (o bloco fica escondido): limpa o que ficou de uma tentativa de entrega
+    limparTroco();
+
     const selectPagamento = document.getElementById("formaPagamento");
     if (selectPagamento) {
       selectPagamento.value = "";
@@ -373,7 +379,22 @@ window.fecharModalEntrega = function () {
 function atualizarBlocoPix() {
   const sel = document.getElementById("formaPagamento");
   document.getElementById("blocoPix")?.classList.toggle("hidden", sel?.value !== "PIX");
+  // troco só existe pagando em dinheiro
+  const dinheiro = sel?.value === "Dinheiro";
+  document.getElementById("blocoTroco")?.classList.toggle("hidden", !dinheiro);
+  if (!dinheiro) limparTroco();
 }
+function limparTroco() {
+  const chk = document.getElementById("precisaTroco");
+  const val = document.getElementById("valorTroco");
+  if (chk) chk.checked = false;
+  if (val) val.value = "";
+}
+// troco vale só para entrega paga em dinheiro
+const trocoValido = () =>
+  tipoPedidoSelecionado === "entrega" &&
+  document.getElementById("formaPagamento")?.value === "Dinheiro" &&
+  document.getElementById("precisaTroco")?.checked === true;
 document.getElementById("pixChaveTxt").textContent = PIX_LOJA.mostrar;
 document.getElementById("pixNome").textContent = PIX_LOJA.nome;
 document.getElementById("formaPagamento")?.addEventListener("change", atualizarBlocoPix);
@@ -429,7 +450,7 @@ window.confirmarDadosEntrega = function () {
     const li = document.createElement("li");
     li.textContent = `${item.nome} x${item.quantidade} - ${brlV(item.subtotal)}`;
     if (item.observacao) {
-      li.innerHTML += `<br><small>Obs: ${item.observacao}</small>`;
+      li.innerHTML += `<br><small>Obs: ${escHtml(item.observacao)}</small>`;
     }
     listaItens.appendChild(li);
   });
@@ -438,7 +459,7 @@ window.confirmarDadosEntrega = function () {
   const valorFinal = total + taxa;
 
   // troco: precisa ser maior que o total do pedido
-  if (tipoPedidoSelecionado === "entrega" && document.getElementById("precisaTroco").checked) {
+  if (trocoValido()) {
     const valorTroco = parseFloat(
       String(document.getElementById("valorTroco").value).replace(",", ".")
     );
@@ -478,9 +499,9 @@ document
     const endereco = document.getElementById("confEnderecoCliente").textContent;
     const formaPagamento = document.getElementById("formaPagamento").value;
 
-    const precisaTroco = document.getElementById("precisaTroco").checked;
+    const precisaTroco = trocoValido();
     const valorTroco = precisaTroco
-      ? parseFloat(document.getElementById("valorTroco").value || 0)
+      ? parseFloat(String(document.getElementById("valorTroco").value || 0).replace(",", "."))
       : null;
 
     const taxa = tipoPedidoSelecionado === "entrega" ? taxaEntregaFixa : 0;
