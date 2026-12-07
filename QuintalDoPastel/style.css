@@ -477,3 +477,7 @@ html[data-tema="escuro"] .selo-pag { color: var(--destaque2); }
 .btn-z.linha { border: 1.5px solid var(--linha); background: var(--card); color: var(--texto); }
 .ac-ajuda { text-align: center; font-size: 11.5px; color: var(--suave); margin: 12px 0 0; }
 #telaAcomp .pad { padding: 12px 14px 0; }
+
+/* 1.4.8: editar item da sacola (a tela do produto abre por cima da sacola) */
+#telaProduto { z-index: 52; }
+.ls-editar { margin-top: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--linha); background: var(--fundo2); color: var(--destaque); font-weight: 800; font-size: 12px; }

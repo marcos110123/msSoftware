@@ -1,13 +1,13 @@
 // =====================================================================
-// Cardápio Quintal do Pastel 1.4.7 — visual do vídeo de abordagem (telas premium)
+// Cardápio Quintal do Pastel 1.4.8 — visual do vídeo de abordagem (telas premium)
 // Firestore: produtos, opcoesLanche (grupo "extras"), config/estadoPedidos, config/entrega, config/pix,
 //            orders (pedido), acompanhamento (status ao vivo, sem telefone/endereço)
 // 1.4.0 (20/11): finalização em etapas + taxa POR REGIÃO (config/entrega.bairros, editada no painel;
 //               sem nada salvo vale LOJA.bairrosPadrao) + acompanhamento novo (topo da marca, previsão em horário)
 // =====================================================================
 import { initializeApp, getFirestore, collection, doc, setDoc, onSnapshot, serverTimestamp, query, where } from "./fb.js";
-import { firebaseConfig, LOJA } from "./config.js?v=1.4.7";
-import { CATEGORIAS } from "./dados.js?v=1.4.7";
+import { firebaseConfig, LOJA } from "./config.js?v=1.4.8";
+import { CATEGORIAS } from "./dados.js?v=1.4.8";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const $ = (id) => document.getElementById(id);
@@ -315,21 +315,35 @@ function fecharTela(id, doHistorico = false) {
   $(id).classList.remove("aberta");
   $(id).setAttribute("aria-hidden", "true");
   const i = abertas.indexOf(id);
-  if (i >= 0) { abertas.splice(i, 1); if (!doHistorico) history.back(); }
+  if (i >= 0) { abertas.splice(i, 1); if (!doHistorico) { ignorarPop++; history.back(); } }
   if (!abertas.length) document.body.classList.remove("travado");
 }
-addEventListener("popstate", () => { const id = abertas[abertas.length - 1]; if (id) fecharTela(id, true); });
+// o history.back() que nós mesmos chamamos não pode fechar a tela de baixo (produto aberto por cima da sacola)
+let ignorarPop = 0;
+addEventListener("popstate", () => { if (ignorarPop) { ignorarPop--; return; } const id = abertas[abertas.length - 1]; if (id) fecharTela(id, true); });
 
 // ---------------- produto ----------------
 let prod = null, escolha = null, marcados = new Set(), qtd = 1, borda = null;
+let editando = null; // 1.4.8: item da sacola sendo editado (abre a tela do produto já preenchida)
 const temBorda = (p) => !!CAT[p?.categoria]?.borda && BORDAS.length > 0;
 const bordaEscolhida = () => (borda ? BORDAS.find((b) => b.id === borda) || null : null);
+// item que abre a tela do produto (os "diretos" sem opção não têm o que editar)
+const temTela = (p) => !!p && !(CAT[p.categoria]?.direto && !p.escolha?.opcoes?.length && !temBorda(p));
 
-function abrirProduto(id) {
+function abrirProduto(id, item = null) {
   const p = PRODUTOS[id];
   if (!p) return;
   if (p.status === "esgotado") return toast("Esse item está esgotado no momento 😕");
-  prod = p; escolha = null; marcados = new Set(); qtd = 1; borda = null;
+  prod = p; escolha = null; marcados = new Set(); qtd = 1; borda = null; editando = item;
+  if (item) {
+    // preenche com o que o cliente já tinha escolhido
+    for (const c of item.complementos) {
+      if (c.grupo === "Borda") borda = BORDAS.find((b) => "Borda " + b.nome === c.nome)?.id || null;
+      else if (c.grupo === "Adicionais") { const x = EXTRAS.find((e) => e.nome === c.nome); if (x) marcados.add(x.id); }
+      else if (p.escolha?.opcoes?.includes(c.nome)) escolha = c.nome;
+    }
+    qtd = item.quantidade;
+  }
   const img = $("prodImg");
   const foto = p.imagem; // sem foto própria: logo da casa (logo-cheia)
   img.src = foto || "img/logo.webp";
@@ -337,7 +351,7 @@ function abrirProduto(id) {
   $("prodNome").textContent = nomeVitrine(p);
   $("prodPreco").textContent = brl(p.preco);
   $("prodDesc").textContent = p.descricao || CAT[p.categoria]?.nome || "";
-  $("prodObs").value = "";
+  $("prodObs").value = item?.observacao || "";
   desenharGrupos();
   $("prodRolagem").scrollTop = 0;
   abrirTela("telaProduto");
@@ -381,7 +395,7 @@ function atualizarBotaoAdd() {
   const b = $("btnAdd");
   b.classList.remove("feito");
   b.classList.toggle("bloq", !!falta());
-  $("btnAddTxt").textContent = falta() ? (prod.escolha.titulo || "Escolha uma opção") : `Adicionar · ${brl(precoUnit() * qtd)}`;
+  $("btnAddTxt").textContent = falta() ? (prod.escolha.titulo || "Escolha uma opção") : `${editando ? "Salvar" : "Adicionar"} · ${brl(precoUnit() * qtd)}`;
 }
 $("prodMenos").onclick = () => { if (qtd > 1) { qtd--; atualizarBotaoAdd(); } };
 $("prodMais").onclick = () => { if (qtd < 50) { qtd++; atualizarBotaoAdd(); } };
@@ -404,11 +418,20 @@ $("btnAdd").onclick = () => {
     foto: fotoDe(prod), icone: CAT[prod.categoria]?.icone || "🍽️",
   };
   item.chave = JSON.stringify([item.id, complementos.map((c) => c.nome), observacao]);
-  const igual = sacola.find((i) => i.chave === item.chave);
-  if (igual) igual.quantidade += qtd; else sacola.push(item);
+  const k = editando ? sacola.indexOf(editando) : -1;
+  if (k >= 0) {
+    // edição: troca o item no mesmo lugar; se ficou igual a outro da sacola, junta os dois
+    const outro = sacola.find((i, j) => j !== k && i.chave === item.chave);
+    if (outro) { outro.quantidade += qtd; sacola.splice(k, 1); } else sacola[k] = item;
+  } else {
+    const igual = sacola.find((i) => i.chave === item.chave);
+    if (igual) igual.quantidade += qtd; else sacola.push(item);
+  }
+  const eraEdicao = k >= 0;
+  editando = null;
   salvarSacola();
   $("btnAdd").classList.add("feito");
-  $("btnAddTxt").textContent = "✓ Adicionado!";
+  $("btnAddTxt").textContent = eraEdicao ? "✓ Alterado!" : "✓ Adicionado!";
   setTimeout(() => fecharTela("telaProduto"), 450);
   const bs = $("barraSacola"); bs.classList.remove("pula"); void bs.offsetWidth; bs.classList.add("pula");
 };
@@ -492,7 +515,8 @@ function desenharSacola() {
       ${i.foto ? `<img class="item-foto" src="${esc(i.foto)}" alt="">` : `<div class="item-foto sem-foto"><img src="img/logo.webp" alt=""></div>`}
       <div class="ls-txt"><strong><i>${i.quantidade}x</i> ${esc(i.base)}</strong>
         ${i.complementos.length ? `<small>${esc(i.complementos.map((c) => c.nome + (c.preco ? " +" + brl(c.preco) : "")).join(" · "))}</small>` : ""}
-        ${i.observacao ? `<small>Obs.: ${esc(i.observacao)}</small>` : ""}<b>${brl(i.preco * i.quantidade)}</b></div>
+        ${i.observacao ? `<small>Obs.: ${esc(i.observacao)}</small>` : ""}<b>${brl(i.preco * i.quantidade)}</b>
+        ${temTela(PRODUTOS[i.id]) ? `<button class="ls-editar" data-editar="${k}">✏️ Editar</button>` : ""}</div>
       <div class="qtd-mini"><button data-menos="${k}" aria-label="Menos">${i.quantidade > 1 ? "−" : "🗑"}</button><b>${i.quantidade}</b><button data-mais="${k}" aria-label="Mais">+</button></div>
     </div>`).join("") : `<p class="vazio">Sua sacola está vazia 🥟</p>`;
   desenharCheckout();
@@ -501,6 +525,8 @@ $("listaSacola").addEventListener("click", (e) => {
   const m = e.target.closest("[data-menos]"), p = e.target.closest("[data-mais]");
   if (m) { const i = sacola[+m.dataset.menos]; if (--i.quantidade < 1) sacola.splice(+m.dataset.menos, 1); salvarSacola(); }
   if (p) { sacola[+p.dataset.mais].quantidade++; salvarSacola(); }
+  const ed = e.target.closest("[data-editar]");
+  if (ed) { const i = sacola[+ed.dataset.editar]; if (i) abrirProduto(i.id, i); }
 });
 $("barraSacola").onclick = () => { desenharSacola(); abrirTela("telaSacola"); };
 
