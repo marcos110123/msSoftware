@@ -877,9 +877,10 @@ $("btnEnviar").addEventListener("click", async () => {
     try {
       const ref = doc(collection(db, "acompanhamento"));
       await setDoc(ref, {
-        status: "enviado", tipo: d.tipo, total: d.valorFinal, subtotal: d.totalProdutos, taxaEntrega: d.taxa || 0, pagamento: d.pagamento, valorTroco: d.valorTroco || null,
+        // já nasce "preparando": a loja nem sempre consegue clicar em "Recebido" na correria
+        status: "preparando", tipo: d.tipo, total: d.valorFinal, subtotal: d.totalProdutos, taxaEntrega: d.taxa || 0, pagamento: d.pagamento, valorTroco: d.valorTroco || null,
         resumo: d.itens.map((i) => i.nome).join(" + "), tempoEntrega: tempoEntregaTxt,
-        criadoEm: serverTimestamp(), horarios: { enviado: serverTimestamp() }
+        criadoEm: serverTimestamp(), horarios: { enviado: serverTimestamp(), preparando: serverTimestamp() }
       });
       token = ref.id;
     } catch (e) { console.warn("Acompanhamento indisponível:", e); }
