@@ -198,6 +198,21 @@ function montarFamilias() {
         promocao: f.membros.some((m) => m.p.promocao),
         imagem: f.membros.find((m) => m.p.imagem)?.p.imagem || ""
       });
+      // Puro em card separado, logo abaixo (antes era um botão dentro do copo e o cliente confundia)
+      const puros = f.membros.filter((m) => precoPuroDe(m.p));
+      if (puros.length) {
+        const ult = fams[fams.length - 1];
+        fams.push({
+          id: ult.id + ":puro",
+          cat,
+          puro: true,
+          titulo: `${ult.titulo.replace(/\s+rechead[oa]\b/i, "")} Puro`, // "Cupuaçu Recheado" → "Cupuaçu Puro"
+          descricao: "Puro, sem acompanhamentos.",
+          membros: puros,
+          promocao: false,
+          imagem: ult.imagem
+        });
+      }
     });
   }
   return fams;
@@ -233,13 +248,15 @@ function renderLista() {
 // "Puro" = só o açaí, sem acompanhamentos, pelo preço do campo precoPuro do produto (0/vazio = não oferece)
 const precoPuroDe = (p) => (Number(p?.precoPuro) > 0 ? Number(p.precoPuro) : 0);
 function dicaPuro(f) {
-  const com = f.membros.filter((m) => precoPuroDe(m.p));
-  if (!com.length) return "";
-  return `<p class="dica-puro">Também tem puro, sem acompanhamentos</p>`;
+  if (f.puro) return "";
+  if (!f.membros.some((m) => precoPuroDe(m.p))) return "";
+  return `<p class="dica-puro">Com acompanhamentos à escolha</p>`;
 }
 
 function cartao(f) {
-  const preco = f.membros.length > 1
+  const preco = f.puro
+    ? `<div class="tams">${f.membros.map((m) => `<span><b>${esc(m.tam)}</b>${m.tam ? " " : ""}${brl(precoPuroDe(m.p)).replace(",00", "")}</span>`).join("")}</div>`
+    : f.membros.length > 1
     ? `<div class="tams">${f.membros.map((m) => `<span><b>${esc(m.tam)}</b></span>`).join("")}</div>`
     : `<div class="tams"><span><b>${brl(f.membros[0].p.preco)}</b></span></div>`;
   return `
@@ -284,7 +301,7 @@ function abrirMontagem(fam) {
   }
   const faltando = fam.membros.some((m) => (m.p.grupos || []).some((k) => !grupos.has(k)));
   if (faltando) return avisar("Não foi possível carregar as opções deste produto. Tente novamente em instantes.");
-  mont = { fam, idx: 0, sel: new Map(), qtd: new Map(), obs: "", copo: 0 };
+  mont = { fam, idx: 0, sel: new Map(), qtd: new Map(), obs: "", copo: 0, puro: !!fam.puro };
   mont.copos = [{ sel: mont.sel, qtd: mont.qtd }];
   renderMontagem();
   mostrar("telaMontagem");
@@ -404,7 +421,8 @@ function renderMontagem() {
         <span>${mont.puro && precoPuroDe(m.p) ? brl(precoPuroDe(m.p)).replace(",00", "")
           : `${brl(m.p.preco).replace(",00", "")}${limiteTotal(m.p) ? ` · ${limiteTotal(m.p)} itens` : ""}`}</span></button>`).join("")}
     </div>` : "";
-  const modo = precoPuroDe(p) ? `
+  // o Puro agora tem card próprio na lista: sem botão Montado/Puro aqui dentro
+  const modo = false ? `
     <div class="seg modo">
       <button data-modo="montar" class="${puro ? "" : "on"}"><b>Montado</b>
         <span>${brl(p.preco).replace(",00", "")}${limiteTotal(p) ? ` · ${limiteTotal(p)} itens à escolha` : " · com acompanhamentos"}</span></button>
@@ -576,6 +594,11 @@ function confirmarMontagem() {
       $("telaMontagem").scrollTop = 0;
       return avisar(`Falta montar o Copo ${i + 1}.`);
     }
+  }
+  // montado sem nenhum acompanhamento: quem quer sem nada tem que pedir o Puro (preço do puro)
+  if (!ehPuro() && nCopos === 1 && precoPuroDe(p) && limiteTotal(p) && !calcular().escolhidos) {
+    document.querySelector(".grupo")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return avisar("Escolha os acompanhamentos. Se quiser sem nada, peça o Puro na lista.");
   }
   if (ehPuro()) {
     adicionarAoCarrinho({ nome: `${p.nome} (puro)`, precoBase: precoPuroDe(p), complementos: calcular().selecionados, observacao: $("obsItem").value.trim() });
