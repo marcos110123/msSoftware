@@ -172,6 +172,8 @@ const iluCategoria = (cat, tam) => {
 // ----------------------
 // Famílias (produtos com tamanhos viram um item só)
 // ----------------------
+// Foto própria do card Puro, pelo nome do produto (sem foto aqui = usa a do montado)
+const FOTO_PURO = { "copo de açaí": "img/prod/copo-acai-puro.jpg" };
 function montarFamilias() {
   const fams = [];
   const catsUsadas = [...CATEGORIAS, ...[...new Set(produtos.map((p) => p.categoria))]
@@ -210,7 +212,7 @@ function montarFamilias() {
           descricao: "Puro, sem acompanhamentos.",
           membros: puros,
           promocao: false,
-          imagem: ult.imagem
+          imagem: FOTO_PURO[f.base.trim().toLowerCase()] || ult.imagem
         });
       }
     });
@@ -414,7 +416,7 @@ function renderMontagem() {
   const p = produtoAtual();
   const puro = ehPuro();
   const lim = puro ? 0 : limiteTotal(p);
-  const palco = fam.imagem ? `<img class="foto" src="${esc(fam.imagem)}" alt="">` : iluCategoria(fam.cat, 230);
+  const palco = fam.imagem ? `<img class="foto${fam.puro ? " foto-puro" : ""}" src="${esc(fam.imagem)}" alt="">` : iluCategoria(fam.cat, 230);
   const seg = fam.membros.length > 1 ? `
     <div class="seg">${fam.membros.map((m, i) => `
       <button data-tam="${i}" class="${i === mont.idx ? "on" : ""}"><b>${esc(m.tam)}</b>

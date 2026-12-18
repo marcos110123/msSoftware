@@ -78,6 +78,7 @@ input, textarea, select { font: inherit; color: inherit; }
 @keyframes sobe { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .palco { height: 290px; background: radial-gradient(260px 200px at 50% 60%, #ecd6e6, var(--lilas) 60%, #f3e8ef); display: grid; place-items: center; position: relative; overflow: hidden; }
 .palco img.foto { width: 100%; height: 100%; object-fit: cover; }
+.palco img.foto-puro[src*="copo-acai-puro"] { object-position: center 10%; }
 .voltar { position: absolute; top: 18px; left: 18px; width: 42px; height: 42px; border-radius: 50%; background: #fff; display: grid; place-items: center;
   font-size: 18px; box-shadow: 0 4px 14px rgba(43,13,40,.12); z-index: 2; }
 .painel { background: var(--papel); border-radius: 28px 28px 0 0; margin-top: -28px; position: relative; padding: 24px 22px 0; }
