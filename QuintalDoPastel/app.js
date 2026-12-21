@@ -1,13 +1,13 @@
 // =====================================================================
-// Cardápio Quintal do Pastel 1.4.8 — visual do vídeo de abordagem (telas premium)
+// Cardápio Quintal do Pastel 1.4.9 — visual do vídeo de abordagem (telas premium)
 // Firestore: produtos, opcoesLanche (grupo "extras"), config/estadoPedidos, config/entrega, config/pix,
 //            orders (pedido), acompanhamento (status ao vivo, sem telefone/endereço)
 // 1.4.0 (20/11): finalização em etapas + taxa POR REGIÃO (config/entrega.bairros, editada no painel;
 //               sem nada salvo vale LOJA.bairrosPadrao) + acompanhamento novo (topo da marca, previsão em horário)
 // =====================================================================
 import { initializeApp, getFirestore, collection, doc, setDoc, onSnapshot, serverTimestamp, query, where } from "./fb.js";
-import { firebaseConfig, LOJA } from "./config.js?v=1.4.8";
-import { CATEGORIAS } from "./dados.js?v=1.4.8";
+import { firebaseConfig, LOJA } from "./config.js?v=1.4.9";
+import { CATEGORIAS } from "./dados.js?v=1.4.9";
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const $ = (id) => document.getElementById(id);
@@ -130,10 +130,18 @@ function toast(msg) {
   toast.t = setTimeout(() => t.classList.remove("on"), 2400);
 }
 
+// 1.4.9 (21/12): produto cuja descrição diz "carne, frango ou misto" sem a escolha cadastrada
+// (ex.: Hot Dog Supremo editado no painel) ganha a escolha obrigatória — não deixa ir sem escolher
+const RX_CARNE = /carne\s*,\s*frango\s+(ou|e)\s+misto/i;
+function comEscolha(p) {
+  if (!p.escolha?.opcoes?.length && RX_CARNE.test(p.descricao || "")) p.escolha = { titulo: "Escolha a carne", opcoes: ["Carne", "Frango", "Misto"] };
+  return p;
+}
+
 // ---------------- Firestore ----------------
 onSnapshot(collection(db, "produtos"), (snap) => {
   PRODUTOS = {};
-  snap.forEach((d) => { PRODUTOS[d.id] = { id: d.id, ...d.data() }; });
+  snap.forEach((d) => { PRODUTOS[d.id] = comEscolha({ id: d.id, ...d.data() }); });
   desenharCardapio();
   conferirSacola();
 }, (e) => { console.error(e); $("secoes").innerHTML = `<p class="carregando">Não foi possível carregar o cardápio. Verifique a internet.</p>`; });
@@ -470,6 +478,8 @@ function conferirSacola() {
   sacola = sacola.filter((i) => {
     const p = PRODUTOS[i.id];
     if (!p || p.status !== "ativo") { removidos++; return false; }
+    // escolha obrigatória que ficou sem resposta (ex.: dog na sacola antes da 1.4.9) — sai, o cliente põe de novo escolhendo
+    if (p.escolha?.opcoes?.length && !i.complementos.some((c) => p.escolha.opcoes.includes(c.nome))) { removidos++; return false; }
     const comps = i.complementos.map((c) => {
       if (c.grupo === "Borda") {
         if (!extrasCarregados) return c;
